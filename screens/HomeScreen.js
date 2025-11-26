@@ -1,98 +1,118 @@
-import React, { useEffect, useState, useLayoutEffect } from 'react';
-import { View, Text, FlatList, TouchableOpacity, TextInput, StyleSheet } from 'react-native';
+// screens/HomeScreen.js ← VERSÃO FINAL SEM EXCLUSÃO DE DIETA
+
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  FlatList,
+  TouchableOpacity,
+  TextInput,
+  StyleSheet,
+  Alert,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getDietas, criarDieta } from '../storage/db';
+import { getDietas, salvarDieta } from '../storage/db';
 
 export default function HomeScreen({ navigation }) {
   const [dietas, setDietas] = useState([]);
-  const [novaDieta, setNovaDieta] = useState('');
+  const [nome, setNome] = useState('');
 
   const carregarDietas = async () => {
-    const d = await getDietas();
-    setDietas(d);
+    const lista = await getDietas();
+    setDietas(lista);
   };
 
   useEffect(() => {
-    const unsubscribe = navigation.addListener('focus', carregarDietas);
     carregarDietas();
+    const unsubscribe = navigation.addListener('focus', carregarDietas);
     return unsubscribe;
   }, [navigation]);
 
-  // BOTÃO DE PERFIL NO HEADER
-  useLayoutEffect(() => {
-  navigation.setOptions({
-    headerRight: () => (
-      <TouchableOpacity
-        onPress={() => navigation.navigate('Perfil')}
-        style={{ marginRight: 16 }}
-      >
-        <Ionicons name="person-circle" size={36} color="#0066cc" />
-      </TouchableOpacity>
-    ),
-  });
-}, [navigation]);
+  const criarDieta = async () => {
+    if (!nome.trim()) {
+      Alert.alert('Atenção', 'Digite um nome para a dieta');
+      return;
+    }
 
-  const criar = async () => {
-    if (!novaDieta.trim()) return;
-    await criarDieta(novaDieta.trim());
-    setNovaDieta('');
+    const novaDieta = {
+      id: Date.now().toString(),
+      nome: nome.trim(),
+      refeicoes: {},
+      criadoEm: new Date().toISOString(),
+    };
+
+    await salvarDieta(novaDieta);
+    setNome('');
     carregarDietas();
+    navigation.navigate('Dieta', { dietaId: novaDieta.id });
   };
 
-  return (
-    <View style={s.container}>
-      <Text style={s.title}>Minhas Dietas</Text>
+  const renderItem = ({ item }) => (
+    <TouchableOpacity
+      style={styles.item}
+      onPress={() => navigation.navigate('Dieta', { dietaId: item.id })}
+    >
+      <Text style={styles.nomeDieta}>{item.nome}</Text>
+      <Ionicons name="chevron-forward" size={26} color="#666" />
+    </TouchableOpacity>
+  );
 
-      <View style={s.criarContainer}>
+  return (
+    <View style={styles.container}>
+      <View style={styles.novaDieta}>
         <TextInput
-          style={s.input}
+          style={styles.input}
           placeholder="Nome da nova dieta"
-          value={novaDieta}
-          onChangeText={setNovaDieta}
-          onSubmitEditing={criar}
+          value={nome}
+          onChangeText={setNome}
+          onSubmitEditing={criarDieta}
         />
-        <TouchableOpacity style={s.btnCriar} onPress={criar}>
-          <Text style={s.btnText}>Criar</Text>
+        <TouchableOpacity style={styles.btnCriar} onPress={criarDieta}>
+          <Text style={styles.btnCriarTexto}>Criar</Text>
         </TouchableOpacity>
       </View>
 
       <FlatList
         data={dietas}
-        keyExtractor={item => item.id}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            style={s.dietaCard}
-            onPress={() => navigation.navigate('Dieta', { dieta: item })}
-          >
-            <Text style={s.dietaNome}>{item.nome}</Text>
-            <Ionicons name="chevron-forward" size={24} color="#999" />
-          </TouchableOpacity>
-        )}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
         ListEmptyComponent={
-          <Text style={s.vazio}>Nenhuma dieta criada ainda</Text>
+          <Text style={styles.empty}>Nenhuma dieta criada ainda</Text>
         }
       />
     </View>
   );
 }
 
-const s = StyleSheet.create({
+const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f8f9fa', padding: 16 },
-  title: { fontSize: 28, fontWeight: 'bold', color: '#2c3e50', marginBottom: 20 },
-  criarContainer: { flexDirection: 'row', marginBottom: 20 },
-  input: { flex: 1, backgroundColor: '#fff', padding: 16, borderRadius: 12, fontSize: 16 },
-  btnCriar: { backgroundColor: '#0066cc', padding: 16, borderRadius: 12, justifyContent: 'center', marginLeft: 10 },
-  btnText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
-  dietaCard: {
+  novaDieta: { flexDirection: 'row', marginBottom: 20 },
+  input: {
+    flex: 1,
+    backgroundColor: '#fff',
+    padding: 16,
+    borderRadius: 12,
+    marginRight: 10,
+    fontSize: 16,
+  },
+  btnCriar: {
+    backgroundColor: '#0066cc',
+    paddingHorizontal: 28,
+    paddingVertical: 16,
+    borderRadius: 12,
+    justifyContent: 'center',
+  },
+  btnCriarTexto: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
+  item: {
+    backgroundColor: '#fff',
+    padding: 18,
+    borderRadius: 12,
+    marginBottom: 12,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#fff',
-    padding: 18,
-    borderRadius: 16,
-    marginVertical: 6,
     elevation: 3,
   },
-  dietaNome: { fontSize: 18, fontWeight: 'bold', color: '#2c3e50' },
-  vazio: { textAlign: 'center', color: '#999', fontSize: 16, marginTop: 60 },
+  nomeDieta: { fontSize: 18, fontWeight: '500' },
+  empty: { textAlign: 'center', marginTop: 60, fontSize: 17, color: '#888' },
 });

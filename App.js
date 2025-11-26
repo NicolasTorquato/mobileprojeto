@@ -1,36 +1,41 @@
-import 'react-native-gesture-handler';
+// App.js ← VERSÃO FINAL, 100% FUNCIONANDO
+
 import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
+import { TouchableOpacity, View, Text } from 'react-native';
 
 import LoginScreen from './screens/LoginScreen';
+import CadastroScreen from './screens/CadastroScreen';
 import HomeScreen from './screens/HomeScreen';
 import BuscaScreen from './screens/BuscaScreen';
 import DietaScreen from './screens/DietaScreen';
 import PerfilScreen from './screens/PerfilScreen';
 
-import { getCurrentUser } from './storage/db';
-
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
 
-function MainTabs() {
+function MainTabs({ navigation }) {
+  React.useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <TouchableOpacity onPress={() => navigation.navigate('Perfil')} style={{ marginRight: 16 }}>
+          <Ionicons name="person-circle" size={38} color="#0066cc" />
+        </TouchableOpacity>
+      ),
+    });
+  }, [navigation]);
+
   return (
-    <Tab.Navigator
-      screenOptions={{
-        tabBarActiveTintColor: '#0066cc',
-        tabBarInactiveTintColor: '#888',
-      }}
-    >
+    <Tab.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: '#0066cc' }}>
       <Tab.Screen
         name="HomeTab"
         component={HomeScreen}
         options={{
           tabBarLabel: 'Dietas',
-          tabBarIcon: ({ color }) => <Ionicons name="home-outline" size={28} color={color} />,
-          title: 'Minhas Dietas',
+          tabBarIcon: ({ color }) => <Ionicons name="home" size={28} color={color} />,
         }}
       />
       <Tab.Screen
@@ -38,8 +43,7 @@ function MainTabs() {
         component={BuscaScreen}
         options={{
           tabBarLabel: 'Buscar',
-          tabBarIcon: ({ color }) => <Ionicons name="search-outline" size={28} color={color} />,
-          title: 'Buscar Alimento',
+          tabBarIcon: ({ color }) => <Ionicons name="search" size={28} color={color} />,
         }}
       />
     </Tab.Navigator>
@@ -49,36 +53,63 @@ function MainTabs() {
 export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [dbReady, setDbReady] = useState(false);
 
+  // IMPORTA O DB PRIMEIRO, SÓ DEPOIS CARREGA O USUÁRIO
   useEffect(() => {
-    getCurrentUser().then(u => {
-      setUser(u);
+    let isMounted = true;
+
+    import('./storage/db').then(async (module) => {
+      if (!isMounted) return;
+
+      // Agora sim, as funções estão prontas
+      const current = await module.getCurrentUser();
+      console.log('Usuário carregado:', current);
+
+      setUser(current);
+      setDbReady(true);
       setLoading(false);
     });
+
+    return () => { isMounted = false; };
   }, []);
 
-  // FUNÇÃO DE LOGOUT QUE O PERFIL VAI CHAMAR
-  const fazerLogout = () => {
+  const handleLogout = async () => {
+    const { logout } = await import('./storage/db');
+    await logout();
     setUser(null);
   };
 
-  if (loading) return null;
+  if (loading || !dbReady) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff' }}>
+        <Text style={{ fontSize: 18 }}>Carregando...</Text>
+      </View>
+    );
+  }
 
   return (
     <NavigationContainer>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {user ? (
           <>
-            <Stack.Screen name="Main" component={MainTabs} />
-            <Stack.Screen name="Dieta" component={DietaScreen} />
-            <Stack.Screen name="Perfil">
-              {props => <PerfilScreen {...props} fazerLogout={fazerLogout} />}
+            <Stack.Screen name="Main" options={{ headerShown: true, title: 'Minhas Dietas' }}>
+              {props => <MainTabs {...props} />}
+            </Stack.Screen>
+            <Stack.Screen name="Dieta" component={DietaScreen} options={{ headerShown: true }} />
+            <Stack.Screen name="Perfil" options={{ headerShown: true, title: 'Perfil' }}>
+              {props => <PerfilScreen {...props} onLogout={handleLogout} />}
             </Stack.Screen>
           </>
         ) : (
-          <Stack.Screen name="Login">
-            {props => <LoginScreen {...props} onLogin={setUser} />}
-          </Stack.Screen>
+          <>
+            <Stack.Screen name="Login">
+              {props => <LoginScreen {...props} onLogin={setUser} />}
+            </Stack.Screen>
+            <Stack.Screen name="Cadastro">
+              {props => <CadastroScreen {...props} onCadastro={setUser} />}
+            </Stack.Screen>
+          </>
         )}
       </Stack.Navigator>
     </NavigationContainer>
